@@ -102,6 +102,19 @@ for cor_disquete in ((90, 90, 90), (0, 0, 170)):
     pygame.draw.rect(t, sombra, (8, 4, 2, 2))
     pygame.draw.rect(t, branco, (4, 10, 8, 5))
     tiles.append(t)
+for desce in (0, 1):
+    t = pygame.Surface((16, 16), pygame.SRCALPHA)
+    corpo_borracha = [(2, 9 + desce), (8, 5 + desce), (14, 5 + desce), (14, 10 + desce), (8, 15), (2, 15)]
+    pygame.draw.polygon(t, (255, 170, 190), corpo_borracha)
+    pygame.draw.polygon(t, (0, 0, 170), [(8, 5 + desce), (14, 5 + desce), (14, 10 + desce), (8, 10 + desce)])
+    pygame.draw.polygon(t, preto, corpo_borracha, 1)
+    pygame.draw.line(t, preto, (8, 5 + desce), (8, 15))
+    pygame.draw.rect(t, preto, (4, 11, 1, 2))
+    pygame.draw.rect(t, preto, (6, 10 + desce, 1, 2))
+    if desce:
+        t.set_at((0, 14), sombra)
+        t.set_at((1, 12), sombra)
+    tiles.append(t)
 tileset =pygame.Surface((16 * len(tiles), 16), pygame.SRCALPHA)
 for i in range(len(tiles)):
     tileset.blit(tiles[i], (16 * i, 0))
