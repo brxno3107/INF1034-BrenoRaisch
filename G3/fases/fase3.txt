@@ -1,4 +1,5 @@
 limite=8
+arquivo=diario.txt
 copias=3
 fundo=58,110,165
 cena=Sistema|Abrindo Painel de Controle.
@@ -12,6 +13,8 @@ gatilho=36|Usuários|Nenhum usuário cadastrado.\nÚltimo acesso: 14/03.
 gatilho=63|Dica|Três portas, três botões. Uma cópia não alcança o botão do alto sozinha:\nsuba lá antes de desfazer.
 gatilho=90|Data e hora|O relógio do sistema foi ajustado pela última vez em 14/03.
 gatilho=91|Eco|Quantas vezes você já desfez hoje?\nEu parei de contar.
+cena_fim=Sistema|Arquivo restaurado: diario.txt
+cena_fim=Cursor|Ela escreveu sobre mim.
 cena_fim=Sistema|Configurações salvas: nenhuma alteração.
 cena_fim=Cursor|Três de mim seguraram aquelas portas.
 cena_fim=Defrag|E nenhum de vocês percebeu o que está segurando.

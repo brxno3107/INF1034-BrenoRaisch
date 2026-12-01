@@ -1,4 +1,5 @@
 limite=4
+arquivo=lista_de_compras.txt
 fundo=36,52,52
 cena=Sistema|Abrindo C:\Lixeira. 2.316 itens excluídos.
 cena=Cursor|Tudo isso era dela?

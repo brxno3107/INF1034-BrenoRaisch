@@ -31,8 +31,8 @@ inimigos = []
 
 #Le o txt da fase: cabecalho (limite, fundo, dialogos, cenas) e mapa
 def carregarFase(nome):
-    global mapa, limiteCtrlz, maxCopias, dialogosFase, gatilhosFase, cenaFase, cenaFimFase, larguraMapa, alturaMapa, colliders, botoes, portas, checkpoints, erros, saidas, inicioX, inicioY, inimigosBase, ecos, corFundoFase, colunaArena, finalA, finalB, arquivosBase
-    mapa, dialogosFase, gatilhosFase, cenaFase, cenaFimFase, finalA, finalB = [], [], [], [], [], [], []
+    global mapa, limiteCtrlz, maxCopias, dialogosFase, gatilhosFase, cenaFase, cenaFimFase, larguraMapa, alturaMapa, colliders, botoes, portas, checkpoints, erros, saidas, inicioX, inicioY, inimigosBase, ecos, corFundoFase, colunaArena, finalA, finalB, arquivosBase, arquivosFase
+    mapa, dialogosFase, gatilhosFase, cenaFase, cenaFimFase, finalA, finalB, arquivosFase = [], [], [], [], [], [], [], []
     colunaArena = None
     limiteCtrlz = 3
     maxCopias = 1
@@ -43,6 +43,8 @@ def carregarFase(nome):
                 limiteCtrlz = int(linha.split("=")[1])
             elif linha.startswith("copias="):
                 maxCopias = int(linha.split("=")[1])
+            elif linha.startswith("arquivo="):
+                arquivosFase.append(linha.split("=")[1].strip())
             elif linha.startswith("fundo="):
                 corFundoFase = tuple(int(v) for v in linha.split("=")[1].split(","))
             elif linha.startswith("dialogo="):
@@ -291,6 +293,38 @@ for linhaGrade in range(8):
             corBloco = (220, 0, 0)
         pygame.draw.rect(retrato, corBloco, (colunaGrade * 12, linhaGrade * 12, 11, 11))
 retratos["Defrag"] = retrato
+#Arquivos reais --> as memorias dela viram .txt de verdade em G3/C/Meus Documentos (so mexe nessa pasta)
+pastaMemorias = os.path.join("C", "Meus Documentos")
+ctrlzTotal = 0
+def corromper(texto, nivel, semente):
+    gerador = random.Random(semente)
+    posicoes = [k for k in range(len(texto)) if texto[k] not in "\n "]
+    gerador.shuffle(posicoes)
+    letras = list(texto)
+    for k in posicoes[:int(len(posicoes) * nivel)]:
+        letras[k] = gerador.choice("░▒▓")
+    return "".join(letras)
+#Cada fase e cada Ctrl+Z usado estraga um pouco mais os arquivos
+def nivelCorrupcao():
+    return min(0.7, 0.05 * faseAtual + 0.01 * ctrlzTotal)
+def escreverMemorias(novas, nivel):
+    os.makedirs(pastaMemorias, exist_ok=True)
+    for nome in os.listdir("fases/memorias"):
+        destino = os.path.join(pastaMemorias, nome)
+        if nome in novas or os.path.exists(destino):
+            with open("fases/memorias/" + nome, encoding="utf-8") as arquivo:
+                texto = arquivo.read()
+            with open(destino, "w", encoding="utf-8") as arquivo:
+                arquivo.write(corromper(texto, nivel, nome))
+#Final B --> o Defrag apaga as memorias e deixa so o log dele
+def apagarMemorias():
+    os.makedirs(pastaMemorias, exist_ok=True)
+    for nome in os.listdir("fases/memorias"):
+        destino = os.path.join(pastaMemorias, nome)
+        if os.path.exists(destino):
+            os.remove(destino)
+    with open(os.path.join(pastaMemorias, "log_defrag.txt"), "w", encoding="utf-8") as arquivo:
+        arquivo.write(f"Desfragmentação concluída.\n\nArquivos corrompidos removidos: {len(os.listdir('fases/memorias'))}\nVezes que o cursor desfez: {ctrlzTotal}\n\nO computador está pronto para um novo usuário.\nObrigado, cursor.\n")
 #Save --> guarda no save.txt a fase e o ultimo disquete (checkpoint) pego
 faseSalva, checkpointSalvo = 0, -1
 salvoTime = 0
@@ -302,12 +336,14 @@ if os.path.exists("save.txt"):
                 faseSalva = int(linha.split("=")[1])
             elif linha.startswith("checkpoint="):
                 checkpointSalvo = int(linha.split("=")[1])
+            elif linha.startswith("ctrlz="):
+                ctrlzTotal = int(linha.split("=")[1])
 def salvarJogo(indiceCheckpoint):
     global faseSalva, checkpointSalvo, salvoTime
     faseSalva, checkpointSalvo = faseAtual, indiceCheckpoint
     salvoTime = 1500
     with open("save.txt", "w", encoding="utf-8") as arquivo:
-        arquivo.write(f"fase={faseSalva}\ncheckpoint={checkpointSalvo}\n")
+        arquivo.write(f"fase={faseSalva}\ncheckpoint={checkpointSalvo}\nctrlz={ctrlzTotal}\n")
 def apagarSave():
     global faseSalva, checkpointSalvo
     faseSalva, checkpointSalvo = 0, -1
@@ -371,6 +407,9 @@ while True:
                 for k in range(len(opcoes)):
                     if botoesMenu[k].collidepoint(event.pos):
                         escolha = k
+                if pygame.Rect(16, 20, 100, 70).collidepoint(event.pos) and hasattr(os, "startfile"):
+                    os.makedirs(pastaMemorias, exist_ok=True)
+                    os.startfile(os.path.abspath(pastaMemorias))
         opcaoEscolhida = opcoes[escolha] if escolha is not None else None
         if opcaoEscolhida == "Continuar":
             estado = "jogo"
@@ -727,6 +766,7 @@ while True:
                 avisoTime = 1500
             elif event.key == pygame.K_z and event.mod & pygame.KMOD_CTRL and gravacao:
                 usosCtrlz = usosCtrlz - 1
+                ctrlzTotal = ctrlzTotal + 1
                 ultimaGravacao = gravacao[:]
                 _, posX, posY, velY, olhandoDireita, _ = gravacao[0]
                 gravacao = [gravacao[0]]
@@ -1022,12 +1062,18 @@ while True:
         avisoTime = avisoTime - dt
     #Fim da fase ou dialogo --> pausa o jogo e troca de tela
     if estado == "jogo" and finalEscolhido:
+        if finalEscolhido == "A":
+            escreverMemorias(os.listdir("fases/memorias"), 0.85)
+        else:
+            apagarMemorias()
         estado = "cena"
         cenaAtual, cenaDepois = (finalA if finalEscolhido == "A" else finalB), "fim"
         cenaI, cenaTempo = 0, 0
         fimTempo = 0
         dialogos = []
     if estado == "jogo" and (perdeu or venceu or dialogos):
+        if venceu and not perdeu:
+            escreverMemorias(arquivosFase, nivelCorrupcao())
         fundoPausa = screen.copy()
         if perdeu or venceu:
             escurecer = pygame.Surface(screen.get_size())

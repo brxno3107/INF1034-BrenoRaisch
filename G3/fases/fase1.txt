@@ -1,4 +1,6 @@
 limite=5
+arquivo=carta_para_a_neta.txt
+arquivo=receita_bolo_de_fuba.txt
 cena=Sistema|Desfragmentador de disco iniciado.
 cena=Defrag|Fragmentos inúteis detectados em C:\Meus Documentos. Iniciando limpeza.
 cena=Cursor|Inúteis? São as cartas dela.
