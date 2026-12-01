@@ -126,6 +126,20 @@ for desce in (0, 1):
         t.set_at((0, 14), sombra)
         t.set_at((1, 12), sombra)
     tiles.append(t)
+#Documento dela (16)
+t = pygame.Surface((16, 16), pygame.SRCALPHA)
+pygame.draw.polygon(t, branco, [(3, 1), (10, 1), (13, 4), (13, 15), (3, 15)])
+pygame.draw.polygon(t, preto, [(3, 1), (10, 1), (13, 4), (13, 15), (3, 15)], 1)
+pygame.draw.lines(t, preto, False, [(10, 1), (10, 4), (13, 4)])
+for y in (6, 8, 10, 12):
+    pygame.draw.line(t, azul, (5, y), (11, y))
+tiles.append(t)
+#Bloco do Defrag (17)
+t = pygame.Surface((16, 16), pygame.SRCALPHA)
+coresBloco = [(0, 0, 170), (0, 170, 170), branco, (120, 120, 120)]
+for k in range(16):
+    pygame.draw.rect(t, coresBloco[(k * 3 + k // 4) % 4], ((k % 4) * 4, (k // 4) * 4, 3, 3))
+tiles.append(t)
 #Junta tudo no tileset
 tileset =pygame.Surface((16 * len(tiles), 16), pygame.SRCALPHA)
 for i in range(len(tiles)):

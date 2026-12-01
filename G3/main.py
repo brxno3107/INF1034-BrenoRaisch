@@ -1,5 +1,5 @@
 
-import pygame, sys, os, time, math
+import pygame, sys, os, time, math, random
 from pygame.locals import QUIT, KEYDOWN, MOUSEBUTTONDOWN, MOUSEMOTION
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 pygame.init()
@@ -22,7 +22,7 @@ cortesFirewall = [corte(9), corte(11)]
 cortesDisquete = [corte(12), corte(13)]
 solidos = "[=]#_"
 #Fases, jogador e inimigos
-listaFases = ["tutorial.txt", "fase1.txt", "fase2.txt"]
+listaFases = ["tutorial.txt", "fase1.txt", "fase2.txt", "fase3.txt", "fase4.txt"]
 faseAtual = 0
 larguraJogador, alturaJogador = 12 * escala, 17 * escala
 larguraInimigo, alturaInimigo = 14 * escala, 11 * escala
@@ -31,14 +31,18 @@ inimigos = []
 
 #Le o txt da fase: cabecalho (limite, fundo, dialogos, cenas) e mapa
 def carregarFase(nome):
-    global mapa, limiteCtrlz, dialogosFase, gatilhosFase, cenaFase, cenaFimFase, larguraMapa, alturaMapa, colliders, botoes, portas, checkpoints, erros, saidas, inicioX, inicioY, inimigosBase, ecos, corFundoFase
-    mapa, dialogosFase, gatilhosFase, cenaFase, cenaFimFase = [], [], [], [], []
+    global mapa, limiteCtrlz, maxCopias, dialogosFase, gatilhosFase, cenaFase, cenaFimFase, larguraMapa, alturaMapa, colliders, botoes, portas, checkpoints, erros, saidas, inicioX, inicioY, inimigosBase, ecos, corFundoFase, colunaArena, finalA, finalB, arquivosBase
+    mapa, dialogosFase, gatilhosFase, cenaFase, cenaFimFase, finalA, finalB = [], [], [], [], [], [], []
+    colunaArena = None
     limiteCtrlz = 3
+    maxCopias = 1
     corFundoFase = corDesktop
     with open("fases/" + nome, encoding="utf-8") as arquivo:
         for linha in arquivo:
             if linha.startswith("limite="):
                 limiteCtrlz = int(linha.split("=")[1])
+            elif linha.startswith("copias="):
+                maxCopias = int(linha.split("=")[1])
             elif linha.startswith("fundo="):
                 corFundoFase = tuple(int(v) for v in linha.split("=")[1].split(","))
             elif linha.startswith("dialogo="):
@@ -53,21 +57,26 @@ def carregarFase(nome):
             elif linha.startswith("cena_fim="):
                 personagem, fala = linha.rstrip("\n")[len("cena_fim="):].split("|", 1)
                 cenaFimFase.append((personagem, fala.replace("\\n", "\n")))
+            elif linha.startswith("final="):
+                colunaArena = int(linha.split("=")[1])
+            elif linha.startswith("final_a=") or linha.startswith("final_b="):
+                personagem, fala = linha.rstrip("\n")[len("final_a="):].split("|", 1)
+                (finalA if linha.startswith("final_a=") else finalB).append((personagem, fala.replace("\\n", "\n")))
             elif linha.strip():
                 mapa.append(linha.rstrip("\n"))
     larguraMapa = len(mapa[0]) * tileSize
     alturaMapa = len(mapa) * tileSize
     #Transforma cada letra do mapa em objeto do jogo
-    colliders, botoes, portas, checkpoints, erros, saidas, inimigosBase, ecos = [], [], [], [], [], [], [], []
+    colliders, botoes, portas, checkpoints, erros, saidas, inimigosBase, ecos, arquivosBase = [], [], [], [], [], [], [], [], []
     inicioTile = (13, 1)
     for i in range(len(mapa)):
         for j in range(len(mapa[i])):
             if mapa[i][j] in solidos:
                 colliders.append(pygame.Rect(j * tileSize, i * tileSize, tileSize, tileSize))
-            elif mapa[i][j] in "123":
+            elif mapa[i][j] in "123456":
                 botoes.append((pygame.Rect(j * tileSize, i * tileSize + 10 * escala, tileSize, 6 * escala), int(mapa[i][j])))
-            elif mapa[i][j] in "ABC":
-                portas.append((pygame.Rect(j * tileSize, i * tileSize, tileSize, tileSize), "ABC".index(mapa[i][j]) + 1))
+            elif mapa[i][j] in "ABCDEF":
+                portas.append((pygame.Rect(j * tileSize, i * tileSize, tileSize, tileSize), "ABCDEF".index(mapa[i][j]) + 1))
             elif mapa[i][j] == "K":
                 checkpoints.append(pygame.Rect(j * tileSize, i * tileSize, tileSize, tileSize))
             elif mapa[i][j] == "e":
@@ -78,7 +87,9 @@ def carregarFase(nome):
                 saidas.append(pygame.Rect(j * tileSize, i * tileSize, tileSize, tileSize))
             elif mapa[i][j] == "R":
                 inimigosBase.append((j * tileSize + 3, (i + 1) * tileSize - alturaInimigo))
-            elif mapa[i][j] == "E":
+            elif mapa[i][j] == "M":
+                arquivosBase.append(pygame.Rect(j * tileSize, i * tileSize, tileSize, tileSize))
+            elif mapa[i][j] == "O":
                 ecos.append((j * tileSize + (tileSize - larguraJogador) / 2, (i + 1) * tileSize - alturaJogador))
     inicioX, inicioY = inicioTile[1] * tileSize + (tileSize - larguraJogador) / 2, inicioTile[0] * tileSize - alturaJogador
 carregarFase(listaFases[faseAtual])
@@ -122,10 +133,7 @@ for img in framesEsq + framesDir:
     copia = img.copy()
     copia.fill((140, 190, 255, 255), special_flags=pygame.BLEND_RGBA_MULT)
     framesCopia.append(copia)
-copiaGravacao = []
-copiaInicio = 0
-copiaI = 0
-copiaTerminou = False
+copias = []
 usosCtrlz = limiteCtrlz
 avisoTime = 0
 #Vida, vidas e checkpoint
@@ -183,9 +191,9 @@ def botaoWin(rect, texto, foco):
 estado = "menu"
 jogoIniciado = False
 focoMenu = 0
-janelaMenu = pygame.Rect(0, 0, 380, 300)
+janelaMenu = pygame.Rect(0, 0, 380, 330)
 janelaMenu.center = (screen.get_width() // 2, screen.get_height() // 2 - 20)
-botoesMenu = [pygame.Rect(janelaMenu.centerx - 60, janelaMenu.y + 196 + 40 * k, 120, 30) for k in range(2)]
+botoesMenu = [pygame.Rect(janelaMenu.centerx - 60, janelaMenu.y + 196 + 38 * k, 120, 30) for k in range(3)]
 icones = [(pygame.transform.scale_by(tileset.subsurface(corte(5)), 0.75), "Meus Documentos"), (framesEsq[0], "Ctrl+Z.exe")]
 #Dialogos, derrota e vitoria --> janelas e variaveis das telas de pausa
 iconeErro = tileset.subsurface(corte(6))
@@ -222,19 +230,38 @@ def quebrarTexto(texto, fonteTexto, largura):
                 linha = palavra
         linhas.append(linha)
     return linhas
+#Luta final --> Defrag joga blocos nos arquivos dela, jogador e copias bloqueiam
+corteArquivo, corteBlocoDefrag = corte(16), corte(17)
+bloqueiosFinalA = 15
+tempoDeixarIr = 6000
+velocidadeBloco = 0.3
+finalEscolhido = None
+fimTempo = 0
+def reiniciarLuta():
+    global arquivos, blocos, bloqueados, lutaAtiva, avisoDeixar, paradoTempo, proximoBloco, finalEscolhido
+    arquivos = arquivosBase[:]
+    blocos = []
+    bloqueados = 0
+    lutaAtiva = False
+    avisoDeixar = False
+    paradoTempo = 0
+    proximoBloco = 1500
+    finalEscolhido = None
+reiniciarLuta()
 #Volta a fase pro comeco (vida, vidas, inimigos, checkpoint...)
 def reiniciarFase():
-    global posX, posY, velY, vida, vidas, checkpointX, checkpointY, checkpointAtivo, gravacao, copiaGravacao, usosCtrlz, invencivel, empurraoTime, flashTime, avisoTime, olhandoDireita, tempoInicioFase, inimigos
+    global posX, posY, velY, vida, vidas, checkpointX, checkpointY, checkpointAtivo, gravacao, copias, usosCtrlz, invencivel, empurraoTime, flashTime, avisoTime, olhandoDireita, tempoInicioFase, inimigos
     tempoInicioFase = tempoJogo
     inimigos = [[xInimigo, yInimigo, -1] for xInimigo, yInimigo in inimigosBase]
     posX, posY, velY = inicioX, inicioY, 0
     checkpointX, checkpointY = inicioX, inicioY
     checkpointAtivo = None
     vida, vidas = vidaMax, vidasMax
-    gravacao, copiaGravacao = [], []
+    gravacao, copias = [], []
     usosCtrlz = limiteCtrlz
     invencivel, empurraoTime, flashTime, avisoTime = 0, 0, 0, 0
     olhandoDireita = True
+    reiniciarLuta()
 #Inimigos, Eco e cenas
 cortesBorracha = [corte(14), corte(15)]
 imagemEco = framesCopia[0].copy()
@@ -264,10 +291,49 @@ for linhaGrade in range(8):
             corBloco = (220, 0, 0)
         pygame.draw.rect(retrato, corBloco, (colunaGrade * 12, linhaGrade * 12, 11, 11))
 retratos["Defrag"] = retrato
+#Save --> guarda no save.txt a fase e o ultimo disquete (checkpoint) pego
+faseSalva, checkpointSalvo = 0, -1
+salvoTime = 0
+iconeSalvo = pygame.transform.scale_by(tileset.subsurface(corte(13)), 0.5)
+if os.path.exists("save.txt"):
+    with open("save.txt", encoding="utf-8") as arquivo:
+        for linha in arquivo:
+            if linha.startswith("fase="):
+                faseSalva = int(linha.split("=")[1])
+            elif linha.startswith("checkpoint="):
+                checkpointSalvo = int(linha.split("=")[1])
+def salvarJogo(indiceCheckpoint):
+    global faseSalva, checkpointSalvo, salvoTime
+    faseSalva, checkpointSalvo = faseAtual, indiceCheckpoint
+    salvoTime = 1500
+    with open("save.txt", "w", encoding="utf-8") as arquivo:
+        arquivo.write(f"fase={faseSalva}\ncheckpoint={checkpointSalvo}\n")
+def apagarSave():
+    global faseSalva, checkpointSalvo
+    faseSalva, checkpointSalvo = 0, -1
+    if os.path.exists("save.txt"):
+        os.remove("save.txt")
+#Carrega o save --> abre a fase salva e, se tiver disquete, ja comeca nele (sem repetir cena e dialogos)
+def carregarJogo():
+    global faseAtual, estado, dialogos, gatilhosDisparados, checkpointAtivo, checkpointX, checkpointY, posX, posY, salvoTime
+    faseAtual, indice = faseSalva, checkpointSalvo
+    carregarFase(listaFases[faseAtual])
+    comecarFase()
+    salvarJogo(indice)
+    salvoTime = 0
+    if 0 <= indice < len(checkpoints):
+        checkpointAtivo = checkpoints[indice]
+        checkpointX = checkpointAtivo.x + (tileSize - larguraJogador) / 2
+        checkpointY = checkpointAtivo.bottom - alturaJogador
+        posX, posY = checkpointX, checkpointY
+        gatilhosDisparados = {k for k in range(len(gatilhosFase)) if gatilhosFase[k][0] <= checkpointAtivo.centerx}
+        estado = "jogo"
+        dialogos = []
 #Comeca a fase --> se tiver cena antes mostra ela, senao vai direto pro jogo
 def comecarFase():
     global estado, dialogos, dialogoTempo, gatilhosDisparados, cenaI, cenaTempo, cenaAtual, cenaDepois
     reiniciarFase()
+    salvarJogo(-1)
     gatilhosDisparados = set()
     dialogoTempo = 0
     cenaI, cenaTempo = 0, 0
@@ -283,7 +349,8 @@ def comecarFase():
 while True:
     #Tela do menu
     if estado == "menu":
-        opcoes = ["Continuar" if jogoIniciado else "Jogar", "Sair"]
+        opcoes = (["Continuar"] if jogoIniciado else []) + ["Novo jogo"] + (["Carregar jogo"] if os.path.exists("save.txt") and not jogoIniciado else []) + ["Sair"]
+        focoMenu = min(focoMenu, len(opcoes) - 1)
         escolha = None
         for event in pygame.event.get():
             if event.type == QUIT:
@@ -297,24 +364,29 @@ while True:
                 if event.key == pygame.K_ESCAPE and jogoIniciado:
                     escolha = 0
             if event.type == MOUSEMOTION:
-                for k in range(len(botoesMenu)):
+                for k in range(len(opcoes)):
                     if botoesMenu[k].collidepoint(event.pos):
                         focoMenu = k
             if event.type == MOUSEBUTTONDOWN and event.button == 1:
-                for k in range(len(botoesMenu)):
+                for k in range(len(opcoes)):
                     if botoesMenu[k].collidepoint(event.pos):
                         escolha = k
-        if escolha == 0:
-            if not jogoIniciado:
-                comecarFase()
-                if faseAtual == 0 and historia:
-                    estado = "historia"
-                    historiaI, historiaTempo = 0, 0
-                    dialogos = []
-            else:
-                estado = "jogo"
+        opcaoEscolhida = opcoes[escolha] if escolha is not None else None
+        if opcaoEscolhida == "Continuar":
+            estado = "jogo"
+        elif opcaoEscolhida == "Novo jogo":
+            faseAtual = 0
+            carregarFase(listaFases[faseAtual])
+            comecarFase()
+            if historia:
+                estado = "historia"
+                historiaI, historiaTempo = 0, 0
+                dialogos = []
             jogoIniciado = True
-        elif escolha == 1:
+        elif opcaoEscolhida == "Carregar jogo":
+            carregarJogo()
+            jogoIniciado = True
+        elif opcaoEscolhida == "Sair":
             pygame.quit()
             sys.exit()
         screen.fill(corDesktop)
@@ -477,7 +549,7 @@ while True:
             linhasDialogo = quebrarTexto(textoDialogo, fonteWin, janelaDialogo.width - 90)
             letras = 0
         screen.blit(fundoPausa, (0, 0))
-        janela(janelaDialogo, tituloDialogo)
+        janela(janelaDialogo, tituloDialogo, tituloDialogo == "Defrag")
         centroIcone = (janelaDialogo.x + 36, janelaDialogo.y + 58)
         pygame.draw.circle(screen, (0, 0, 0), centroIcone, 17)
         pygame.draw.circle(screen, (255, 255, 255), centroIcone, 16)
@@ -488,7 +560,7 @@ while True:
         for k, linhaTexto in enumerate(linhasDialogo):
             parte = linhaTexto[:max(0, restantes)]
             restantes = restantes - len(linhaTexto)
-            screen.blit(fonteWin.render(parte, False, (0, 0, 0)), (janelaDialogo.x + 66, janelaDialogo.y + 36 + 20 * k))
+            screen.blit(fonteWin.render(parte, False, (180, 0, 0) if tituloDialogo == "Defrag" else (0, 0, 0)), (janelaDialogo.x + 66, janelaDialogo.y + 36 + 20 * k))
         if letras >= sum(len(l) for l in linhasDialogo):
             botaoWin(botaoOk, "OK", True)
         pygame.display.update()
@@ -594,6 +666,46 @@ while True:
                 botaoWin(botoesVitoria[k], textoBotao, focoDerrota == k)
         pygame.display.update()
         continue
+
+    #Tela do fim --> final A (tela azul, o pc nao aguenta) ou final B (pc reinicia com outra pessoa)
+    if estado == "fim":
+        fimTempo = fimTempo + clock.tick(60)
+        for event in pygame.event.get():
+            if event.type == QUIT:
+                pygame.quit()
+                sys.exit()
+            if fimTempo > 2500 and (event.type == KEYDOWN or (event.type == MOUSEBUTTONDOWN and event.button == 1)):
+                apagarSave()
+                faseAtual = 0
+                carregarFase(listaFases[faseAtual])
+                reiniciarFase()
+                estado = "menu"
+                jogoIniciado = False
+                focoMenu = 0
+        if finalEscolhido == "A":
+            screen.fill((0, 0, 170))
+            tituloErro = fonteDos.render(" Windows ", True, (0, 0, 170), (192, 192, 192))
+            screen.blit(tituloErro, tituloErro.get_rect(midtop=(screen.get_width() // 2, 130)))
+            frasesErro = ["Ocorreu um erro fatal 0E em 0028:C0011E36.", "Os arquivos restaurados danificaram o disco.", "", "O sistema não pode continuar.", "", "Tudo dela ainda está aqui.", "Nada mais funciona."]
+            for k, frase in enumerate(frasesErro):
+                screen.blit(fonteDos.render(frase, True, (255, 255, 255)), (110, 190 + 28 * k))
+            if fimTempo > 2500 and (fimTempo // 500) % 2 == 0:
+                screen.blit(fonteDos.render("Pressione qualquer tecla para desfazer _", True, (255, 255, 255)), (110, 450))
+        else:
+            screen.fill(corDesktop)
+            janelaBemVindo = pygame.Rect(0, 0, 440, 190)
+            janelaBemVindo.center = (screen.get_width() // 2, 220)
+            janela(janelaBemVindo, "Bem-vindo")
+            for k, frase in enumerate(["Bem-vindo ao Windows 95.", "", "Novo usuário: Ana", "Este computador era da sua avó.", "Cuide bem dele."]):
+                screen.blit((fonteWinBold if k == 0 else fonteWin).render(frase, False, (0, 0, 0)), (janelaBemVindo.x + 24, janelaBemVindo.y + 40 + 22 * k))
+            maoX = screen.get_width() // 2 + 220 * math.sin(fimTempo / 1300)
+            maoY = 430 + 50 * math.sin(fimTempo / 700)
+            screen.blit(framesDir[0], (maoX, maoY))
+            if fimTempo > 2500:
+                textoFim = fonteTitulo.render("FIM", False, (255, 255, 255))
+                screen.blit(textoFim, textoFim.get_rect(center=(screen.get_width() // 2, 530)))
+        pygame.display.update()
+        continue
     ################################################################################################
     #Jogo --> eventos (pulo, ESC, F1 e Ctrl+Z)
     perdeu = False
@@ -603,6 +715,7 @@ while True:
             pygame.quit()
             sys.exit()
         if event.type == KEYDOWN:
+            paradoTempo = 0
             if event.key in (pygame.K_SPACE, pygame.K_UP, pygame.K_w) and noChao:
                 velY = -forcaPulo
             if event.key == pygame.K_F1:
@@ -618,19 +731,18 @@ while True:
                 _, posX, posY, velY, olhandoDireita, _ = gravacao[0]
                 gravacao = [gravacao[0]]
                 flashTime = 150
-                copiaGravacao = ultimaGravacao
-                copiaInicio = tempoJogo
-                copiaI = 0
-                copiaTerminou = False
-                _, copiaX, copiaY, copiaVelY, copiaDir, copiaFrame = copiaGravacao[0]
+                _, copiaX, copiaY, copiaVelY, copiaDir, copiaFrame = ultimaGravacao[0]
+                copias.append({"gravacao": ultimaGravacao, "inicio": tempoJogo, "i": 0, "terminou": False, "x": copiaX, "y": copiaY, "velY": copiaVelY, "dir": copiaDir, "frame": copiaFrame})
+                if len(copias) > maxCopias:
+                    copias.pop(0)
     #Tempo do frame
     clock.tick(60)
     dt = min(clock.get_time(), 50)
     tempoJogo = tempoJogo + dt
     #Botoes apertados abrem as portas (firewall) do mesmo canal
     corpos = [pygame.Rect(posX, posY, larguraJogador, alturaJogador)]
-    if copiaGravacao:
-        corpos.append(pygame.Rect(copiaX, copiaY, larguraJogador, alturaJogador))
+    for copia in copias:
+        corpos.append(pygame.Rect(copia["x"], copia["y"], larguraJogador, alturaJogador))
     canaisAtivos = set()
     botoesApertados = []
     for botao, canal in botoes:
@@ -708,6 +820,7 @@ while True:
     for checkpoint in checkpoints:
         if colliderJogador.colliderect(checkpoint) and checkpointAtivo != checkpoint:
             checkpointAtivo = checkpoint
+            salvarJogo(checkpoints.index(checkpoint))
             checkpointX = checkpoint.x + (tileSize - larguraJogador) / 2
             checkpointY = checkpoint.bottom - alturaJogador
     for saida in saidas:
@@ -718,6 +831,39 @@ while True:
         if k not in gatilhosDisparados and colliderJogador.centerx >= xGatilho:
             gatilhosDisparados.add(k)
             dialogos.append((tituloGatilho, textoGatilho))
+    #Luta final --> blocos caem nos arquivos, quem bloqueia eh o jogador ou uma copia (q some)
+    if colunaArena is not None and colliderJogador.centerx >= colunaArena * tileSize:
+        lutaAtiva = True
+    if lutaAtiva:
+        paradoTempo = 0 if andando else paradoTempo + dt
+        proximoBloco = proximoBloco - dt
+        if proximoBloco <= 0 and arquivos:
+            alvo = random.choice(arquivos)
+            blocos.append([alvo.x, -tileSize])
+            proximoBloco = max(700, 1500 - 50 * bloqueados)
+        for bloco in blocos[:]:
+            bloco[1] = bloco[1] + velocidadeBloco * dt
+            corpoBloco = pygame.Rect(bloco[0], bloco[1], tileSize, tileSize)
+            copiasAtingidas = [copia for copia in copias if corpoBloco.colliderect(pygame.Rect(copia["x"], copia["y"], larguraJogador, alturaJogador))]
+            arquivosAtingidos = [arquivo for arquivo in arquivos if corpoBloco.colliderect(arquivo)]
+            if copiasAtingidas or corpoBloco.colliderect(colliderJogador):
+                bloqueados = bloqueados + 1
+                paradoTempo = 0
+                if copiasAtingidas:
+                    copias.remove(copiasAtingidas[0])
+                blocos.remove(bloco)
+            elif arquivosAtingidos:
+                arquivos.remove(arquivosAtingidos[0])
+                blocos.remove(bloco)
+            elif bloco[1] > alturaMapa:
+                blocos.remove(bloco)
+        if bloqueados >= bloqueiosFinalA // 2 and not avisoDeixar:
+            avisoDeixar = True
+            dialogos.append(("Defrag", "Ela não volta. Deixe-a ir."))
+        if bloqueados >= bloqueiosFinalA:
+            finalEscolhido = "A"
+        elif not arquivos or paradoTempo >= tempoDeixarIr:
+            finalEscolhido = "B"
     #Dano --> firewall, erro e inimigo tiram 1 de vida e empurram
     if invencivel > 0:
         invencivel = invencivel - dt
@@ -741,7 +887,7 @@ while True:
         invencivel = 1000
         empurraoTime = 0
         gravacao = []
-        copiaGravacao = []
+        copias = []
         usosCtrlz = limiteCtrlz
         inimigos = [[xInimigo, yInimigo, -1] for xInimigo, yInimigo in inimigosBase]
     #Animacao do cursor
@@ -760,33 +906,36 @@ while True:
     gravacao.append((tempoJogo, posX, posY, velY, olhandoDireita, frameAtual))
     while gravacao[0][0] < tempoJogo - tempoRewind:
         gravacao.pop(0)
-    #Copia repete a gravacao e dps fica parada com gravidade
-    if copiaGravacao and not copiaTerminou:
-        tempoCopia = copiaGravacao[0][0] + tempoJogo - copiaInicio
-        while copiaI < len(copiaGravacao) - 1 and copiaGravacao[copiaI + 1][0] <= tempoCopia:
-            copiaI = copiaI + 1
-        _, copiaX, copiaY, copiaVelY, copiaDir, copiaFrame = copiaGravacao[copiaI]
-        if copiaI == len(copiaGravacao) - 1:
-            copiaTerminou = True
-    elif copiaGravacao:
-        copiaFrame = 0
-        copiaVelY = min(copiaVelY + gravidade * dt, velMaxQueda)
-        copiaY = copiaY + copiaVelY * dt
-        colliderCopia = pygame.Rect(copiaX, copiaY, larguraJogador, alturaJogador)
-        for collider in solidosFrame:
-            if colliderCopia.colliderect(collider):
-                if copiaVelY > 0:
-                    copiaY = collider.top - alturaJogador
-                else:
-                    copiaY = collider.bottom
-                copiaVelY = 0
-                colliderCopia.y = copiaY
-        if copiaY > alturaMapa:
-            copiaGravacao = []
+    #Cada copia repete a sua gravacao e dps fica parada com gravidade
+    for copia in copias[:]:
+        if not copia["terminou"]:
+            tempoCopia = copia["gravacao"][0][0] + tempoJogo - copia["inicio"]
+            while copia["i"] < len(copia["gravacao"]) - 1 and copia["gravacao"][copia["i"] + 1][0] <= tempoCopia:
+                copia["i"] = copia["i"] + 1
+            _, copia["x"], copia["y"], copia["velY"], copia["dir"], copia["frame"] = copia["gravacao"][copia["i"]]
+            if copia["i"] == len(copia["gravacao"]) - 1:
+                copia["terminou"] = True
+        else:
+            copia["frame"] = 0
+            copia["velY"] = min(copia["velY"] + gravidade * dt, velMaxQueda)
+            copia["y"] = copia["y"] + copia["velY"] * dt
+            colliderCopia = pygame.Rect(copia["x"], copia["y"], larguraJogador, alturaJogador)
+            for collider in solidosFrame:
+                if colliderCopia.colliderect(collider):
+                    if copia["velY"] > 0:
+                        copia["y"] = collider.top - alturaJogador
+                    else:
+                        copia["y"] = collider.bottom
+                    copia["velY"] = 0
+                    colliderCopia.y = copia["y"]
+            if copia["y"] > alturaMapa:
+                copias.remove(copia)
     #Camera segue o jogador
     camX = posX + larguraJogador / 2 - screen.get_width() / 2
     camY = posY + alturaJogador / 2 - screen.get_height() / 2
     camX = max(0, min(camX, larguraMapa - screen.get_width()))
+    if lutaAtiva:
+        camX = larguraMapa - screen.get_width()
     camY = max(0, min(camY, alturaMapa - screen.get_height()))
     #Desenho do mapa, objetos e personagens
     screen.fill(corFundoFase)
@@ -802,8 +951,8 @@ while True:
         screen.blit(tileset, (porta.x - camX, porta.y - camY), cortesFirewall[frameFogo] if porta in solidosFrame else cortePortaAberta)
     _, voltaX, voltaY, _, voltaDir, voltaFrame = gravacao[0]
     screen.blit(fantasma[voltaFrame + 4 * voltaDir], (voltaX - camX, voltaY - camY))
-    if copiaGravacao:
-        screen.blit(framesCopia[copiaFrame + 4 * copiaDir], (copiaX - camX, copiaY - camY))
+    for copia in copias:
+        screen.blit(framesCopia[copia["frame"] + 4 * copia["dir"]], (copia["x"] - camX, copia["y"] - camY))
     for checkpoint in checkpoints:
         screen.blit(tileset, (checkpoint.x - camX, checkpoint.y - camY), cortesDisquete[checkpoint == checkpointAtivo])
     for xInimigo, yInimigo, direcao in inimigos:
@@ -814,6 +963,19 @@ while True:
     for xEco, yEco in ecos:
         puloEco = abs(math.sin(tempoJogo / 350)) * 40
         screen.blit(imagemEco, (xEco - camX, yEco - puloEco - camY))
+    for arquivo in arquivos:
+        screen.blit(tileset, (arquivo.x - camX, arquivo.y - camY), corteArquivo)
+    for xBloco, yBloco in blocos:
+        pygame.draw.line(screen, (220, 0, 0), (xBloco + tileSize // 2 - camX, yBloco + tileSize - camY), (xBloco + tileSize // 2 - camX, alturaMapa - 2 * tileSize - camY), 1)
+        screen.blit(tileset, (xBloco - camX, yBloco - camY), corteBlocoDefrag)
+    if lutaAtiva:
+        rostoDefrag = retratos["Defrag"]
+        screen.blit(rostoDefrag, rostoDefrag.get_rect(midtop=(screen.get_width() // 2, 40 + 6 * math.sin(tempoJogo / 400))))
+        caixaLuta = pygame.Rect(0, 0, 330, 26)
+        caixaLuta.midtop = (screen.get_width() // 2, 146)
+        relevo(caixaLuta)
+        textoLuta = fonteHud.render(f"Bloqueios: {bloqueados}/{bloqueiosFinalA}      Arquivos dela: {len(arquivos)}", True, (0, 0, 0))
+        screen.blit(textoLuta, textoLuta.get_rect(center=caixaLuta.center))
     frames = framesDir if olhandoDireita else framesEsq
     if invencivel <= 0 or int(tempoJogo // 100) % 2 == 0:
         screen.blit(frames[frameAtual], (posX - camX, posY - camY))
@@ -830,7 +992,7 @@ while True:
         flashTime = flashTime - dt
     #HUD
     screen.blit(fonte.render("← → andar   ESPAÇO pular   CTRL+Z desfazer   ESC menu", True, (255, 255, 255)), (12, 8))
-    textoHud = fonteHud.render(f"Memória de desfazer: {usosCtrlz}", True, (0, 0, 0))
+    textoHud = fonteHud.render(f"Memória de desfazer: {usosCtrlz}" + (f"    Cópias: {len(copias)}/{maxCopias}" if maxCopias > 1 else ""), True, (0, 0, 0))
     caixaHud = pygame.Rect(screen.get_width() - textoHud.get_width() - 30, 8, textoHud.get_width() + 20, 26)
     pygame.draw.rect(screen, (192, 192, 192), caixaHud)
     pygame.draw.lines(screen, (255, 255, 255), False, [caixaHud.bottomleft, caixaHud.topleft, caixaHud.topright])
@@ -844,6 +1006,12 @@ while True:
     larguraBloco = (barraVida.width - 4) // vidaMax
     for k in range(vida):
         pygame.draw.rect(screen, (0, 0, 128), (barraVida.x + 3 + k * larguraBloco, barraVida.y + 3, larguraBloco - 2, barraVida.height - 6))
+    if salvoTime > 0:
+        caixaSalvo = pygame.Rect(12, screen.get_height() - 44, 130, 30)
+        relevo(caixaSalvo)
+        screen.blit(iconeSalvo, (caixaSalvo.x + 8, caixaSalvo.y + 3))
+        screen.blit(fonteWin.render("Jogo salvo", False, (0, 0, 0)), (caixaSalvo.x + 40, caixaSalvo.y + 7))
+        salvoTime = salvoTime - dt
     if avisoTime > 0:
         textoAviso = fonteHud.render("Não é possível desfazer: memória insuficiente.", True, (255, 255, 255))
         caixaAviso = pygame.Rect(0, 0, textoAviso.get_width() + 30, 36)
@@ -853,6 +1021,12 @@ while True:
         screen.blit(textoAviso, (caixaAviso.x + 15, caixaAviso.y + 9))
         avisoTime = avisoTime - dt
     #Fim da fase ou dialogo --> pausa o jogo e troca de tela
+    if estado == "jogo" and finalEscolhido:
+        estado = "cena"
+        cenaAtual, cenaDepois = (finalA if finalEscolhido == "A" else finalB), "fim"
+        cenaI, cenaTempo = 0, 0
+        fimTempo = 0
+        dialogos = []
     if estado == "jogo" and (perdeu or venceu or dialogos):
         fundoPausa = screen.copy()
         if perdeu or venceu:
